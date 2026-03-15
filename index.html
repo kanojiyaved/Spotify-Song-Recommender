@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Playlist ML Recommender</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#08080c;--s1:#0f0f14;--s2:#16161e;--s3:#1e1e28;--s4:#26262f;
+  --border:rgba(255,255,255,0.07);--border2:rgba(255,255,255,0.14);
+  --green:#1DB954;--gold:#f0c060;--pink:#e05b8e;--blue:#4fa3e0;--orange:#e87d3e;
+  --text:#eeedf5;--muted:#7a7a90;--muted2:#44445a;
+  --r:12px;--rs:8px;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:'DM Mono',monospace;font-weight:300;min-height:100vh;overflow-x:hidden}
+body::before{content:'';position:fixed;inset:0;
+  background:radial-gradient(ellipse 70% 50% at 5% 10%,rgba(29,185,84,.055) 0%,transparent 65%),
+             radial-gradient(ellipse 60% 60% at 95% 90%,rgba(224,91,142,.045) 0%,transparent 65%);
+  pointer-events:none;z-index:0}
+
+.wrap{position:relative;z-index:1;max-width:920px;margin:0 auto;padding:3rem 2rem 6rem}
+
+/* ── Hero ── */
+.eyebrow{font-size:10px;letter-spacing:.22em;color:var(--green);text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.eyebrow::before{content:'';width:24px;height:1px;background:var(--green)}
+h1{font-family:'DM Serif Display',serif;font-size:clamp(2.2rem,5vw,3.5rem);font-weight:400;line-height:1.1;letter-spacing:-.02em}
+h1 em{font-style:italic;color:var(--green)}
+.hero-sub{margin-top:.75rem;font-size:13px;color:var(--muted);line-height:1.7;max-width:500px}
+.hero{margin-bottom:2.5rem}
+
+/* ── Model badge ── */
+.model-badge{display:inline-flex;align-items:center;gap:10px;background:var(--s2);border:1px solid var(--border2);border-radius:999px;padding:7px 16px;margin-bottom:2.5rem;font-size:11px;letter-spacing:.08em}
+.model-badge .dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.85)}}
+.model-badge span{color:var(--muted)}
+.model-badge strong{color:var(--text);font-weight:500}
+
+/* ── Section label ── */
+.slabel{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);margin-bottom:14px;display:flex;align-items:center;gap:10px}
+.slabel::after{content:'';flex:1;height:1px;background:var(--border)}
+
+/* ── Song list ── */
+.song-list{display:flex;flex-direction:column;gap:7px;margin-bottom:12px}
+.song-row{display:flex;align-items:center;gap:8px;animation:fadeIn .2s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+.song-idx{font-size:10px;color:var(--muted2);width:22px;text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums}
+.song-input{flex:1;background:var(--s2);border:1px solid var(--border);border-radius:var(--rs);padding:9px 13px;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;font-weight:300;outline:none;transition:border-color .2s,background .2s}
+.song-input:focus{border-color:var(--green);background:var(--s3)}
+.song-input::placeholder{color:var(--muted2)}
+.rm{width:28px;height:28px;background:transparent;border:1px solid var(--border);border-radius:var(--rs);color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0;transition:border-color .15s,color .15s}
+.rm:hover{border-color:var(--pink);color:var(--pink)}
+.add-btn{background:transparent;border:none;color:var(--green);font-family:'DM Mono',monospace;font-size:12px;cursor:pointer;padding:4px 0;display:flex;align-items:center;gap:6px;letter-spacing:.04em;opacity:.85}
+.add-btn:hover{opacity:1}
+
+/* ── Controls ── */
+.ctrl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:2rem}
+.ctrl-box{background:var(--s2);border:1px solid var(--border);border-radius:var(--r);padding:13px 15px}
+.ctrl-box label{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:7px}
+.ctrl-box select{width:100%;background:transparent;border:none;color:var(--text);font-family:'DM Mono',monospace;font-size:13px;font-weight:400;outline:none;cursor:pointer;appearance:none}
+.ctrl-box select option{background:#1a1a24}
+
+/* ── Run button ── */
+.run-btn{width:100%;padding:14px;background:var(--green);border:none;border-radius:var(--r);color:#000;font-family:'DM Mono',monospace;font-size:14px;font-weight:500;letter-spacing:.04em;cursor:pointer;transition:background .18s,transform .1s}
+.run-btn:hover:not(:disabled){background:#22d464}
+.run-btn:active:not(:disabled){transform:scale(.99)}
+.run-btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* ── Loading ── */
+.loading{padding:3rem;text-align:center}
+.bars{display:flex;align-items:flex-end;justify-content:center;gap:4px;height:38px;margin-bottom:14px}
+.bar{width:4px;background:var(--green);border-radius:2px;animation:bounce 1.1s ease-in-out infinite}
+.bar:nth-child(2){animation-delay:.1s}.bar:nth-child(3){animation-delay:.2s}.bar:nth-child(4){animation-delay:.3s}
+.bar:nth-child(5){animation-delay:.4s}.bar:nth-child(6){animation-delay:.3s}.bar:nth-child(7){animation-delay:.2s}.bar:nth-child(8){animation-delay:.1s}
+@keyframes bounce{0%,100%{height:5px;opacity:.3}50%{height:34px;opacity:1}}
+.loading-txt{font-size:12px;color:var(--muted)}
+
+/* ── Results ── */
+.results{animation:fadeUp .35s ease;margin-top:2.5rem}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+
+/* Overview card */
+.overview{background:var(--s1);border:1px solid var(--border2);border-radius:var(--r);padding:1.4rem 1.5rem;margin-bottom:1.5rem}
+.overview-summary{font-size:13px;color:var(--muted);line-height:1.75;margin-bottom:1.4rem;font-style:italic;border-left:2px solid var(--green);padding-left:14px}
+.metrics-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.metric{background:var(--s2);border-radius:var(--rs);padding:11px 13px;border:1px solid var(--border)}
+.metric-key{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:5px}
+.metric-val{font-size:16px;font-weight:500;color:var(--text)}
+.metric-sub{font-size:10px;color:var(--muted2);margin-top:3px}
+
+/* Feature bars */
+.feat-card{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:1.25rem 1.5rem;margin-bottom:1.5rem}
+.feat-row{display:flex;align-items:center;gap:12px;margin-bottom:9px}
+.feat-name{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);width:100px;flex-shrink:0}
+.feat-track{flex:1;height:4px;background:var(--s4);border-radius:2px;overflow:hidden}
+.feat-fill{height:100%;border-radius:2px;transition:width .7s cubic-bezier(.16,1,.3,1)}
+.feat-val{font-size:11px;color:var(--muted2);width:36px;text-align:right}
+
+/* PCA scatter */
+.scatter-card{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:1.25rem 1.5rem;margin-bottom:1.5rem}
+.scatter-card h3{font-size:13px;font-weight:500;margin-bottom:4px}
+.scatter-card p{font-size:11px;color:var(--muted);margin-bottom:14px}
+canvas#scatter{width:100%;border-radius:8px;background:var(--s2)}
+
+/* Rec cards */
+.rec-list{display:flex;flex-direction:column;gap:9px}
+.rec{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:15px 17px;display:grid;grid-template-columns:36px 1fr auto;gap:11px 13px;align-items:start;transition:border-color .2s,background .2s}
+.rec:hover{border-color:var(--border2);background:var(--s2)}
+.rec-num{width:36px;height:36px;border-radius:50%;background:var(--s3);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:500;color:var(--muted)}
+.rec-title{font-size:15px;font-weight:500;font-family:'DM Serif Display',serif;color:var(--text)}
+.rec-artist{font-size:12px;color:var(--muted);margin-top:2px}
+.rec-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.tag{font-size:10px;padding:3px 9px;border-radius:999px;letter-spacing:.04em}
+.tg{background:rgba(29,185,84,.11);color:#1DB954}
+.tb{background:rgba(240,192,96,.11);color:var(--gold)}
+.tc{background:rgba(79,163,224,.11);color:var(--blue)}
+.td{background:rgba(224,91,142,.11);color:var(--pink)}
+.te{background:rgba(232,125,62,.11);color:var(--orange)}
+.tf{background:rgba(255,255,255,.06);color:var(--muted)}
+.rec-score-box{text-align:right}
+.rec-score{font-size:20px;font-weight:500}
+.rec-score-lbl{font-size:9px;color:var(--muted2);letter-spacing:.08em}
+.rec-reason{font-size:12px;color:var(--muted);line-height:1.6;grid-column:2/-1;border-top:1px solid var(--border);padding-top:9px;margin-top:2px}
+
+/* Model info */
+.model-card{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:1.25rem 1.5rem;margin-bottom:1.5rem;display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.minfo-key{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.minfo-val{font-size:12px;color:var(--text);line-height:1.6}
+.minfo-val strong{color:var(--green);font-weight:500}
+
+/* Error */
+.err{background:rgba(224,91,142,.09);border:1px solid rgba(224,91,142,.3);border-radius:var(--r);padding:13px 16px;font-size:13px;color:var(--pink);margin-top:1rem;line-height:1.6}
+
+.note{margin-top:3rem;font-size:11px;color:var(--muted2);line-height:1.65;border-top:1px solid var(--border);padding-top:1.5rem}
+
+@media(max-width:600px){
+  .ctrl-grid{grid-template-columns:1fr 1fr}
+  .metrics-grid{grid-template-columns:1fr 1fr}
+  .model-card{grid-template-columns:1fr}
+  .rec{grid-template-columns:28px 1fr}
+  .rec-score-box{grid-column:2}
+  .rec-reason{grid-column:1/-1}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- Hero -->
+  <div class="hero">
+    <div class="eyebrow">Pure ML · No LLM · No API</div>
+    <h1>Playlist Analyzer<br><em>&amp; Song Recommender</em></h1>
+    <p class="hero-sub">Runs entirely in your browser. The Python model is pre-trained, pickled, and exported as JSON — cosine similarity over audio feature embeddings, zero cloud calls.</p>
+  </div>
+
+  <!-- Model badge -->
+  <div class="model-badge">
+    <span class="dot"></span>
+    <strong>KNN · Content-Based Filtering</strong>
+    <span>|</span>
+    <span>Cosine Distance</span>
+    <span>|</span>
+    <span>StandardScaler</span>
+    <span>|</span>
+    <span>8 audio features</span>
+    <span>|</span>
+    <span>108 songs</span>
+  </div>
+
+  <!-- Playlist -->
+  <div class="slabel">Your Playlist</div>
+  <div class="song-list" id="songList"></div>
+  <button class="add-btn" onclick="addRow()">+ add song</button>
+
+  <!-- Controls -->
+  <div class="slabel" style="margin-top:1.5rem">Parameters</div>
+  <div class="ctrl-grid">
+    <div class="ctrl-box">
+      <label>Suggestions</label>
+      <select id="numRecs">
+        <option value="5">5 songs</option>
+        <option value="8" selected>8 songs</option>
+        <option value="12">12 songs</option>
+      </select>
+    </div>
+    <div class="ctrl-box">
+      <label>Min similarity</label>
+      <select id="minSim">
+        <option value="0">All</option>
+        <option value="0.4" selected>≥ 0.4</option>
+        <option value="0.55">≥ 0.55</option>
+        <option value="0.65">≥ 0.65</option>
+      </select>
+    </div>
+    <div class="ctrl-box">
+      <label>Sort by</label>
+      <select id="sortBy">
+        <option value="sim">Similarity</option>
+        <option value="energy">Energy</option>
+        <option value="valence">Valence</option>
+        <option value="dance">Danceability</option>
+      </select>
+    </div>
+  </div>
+
+  <button class="run-btn" id="runBtn" onclick="run()">▶ &nbsp;Run ML Recommendation Engine</button>
+  <div id="output"></div>
+
+  <div class="note">
+    <strong style="color:var(--muted)">How it works:</strong><br>
+    <strong>ml_model.py</strong> trains a KNN model on 8 Spotify-style audio features (energy, valence, danceability, tempo, acousticness, loudness, speechiness, instrumentalness) using StandardScaler normalisation and cosine distance.
+    The trained model is serialised to <strong>model_data.pkl</strong> (Python) and <strong>model_data.json</strong> (browser).
+    This page re-implements the same KNN inference in JavaScript: it scales your playlist's feature vectors with the exported scaler parameters, computes a mean playlist centroid, then ranks all 108 songs by cosine similarity.
+  </div>
+</div>
+
+<script>
+// ── Load model data ──────────────────────────────────────────────────────────
+let MODEL = null;
+
+async function loadModel() {
+  try {
+    const res = await fetch("model_data.json");
+    MODEL = await res.json();
+    console.log("Model loaded:", MODEL.meta);
+  } catch(e) {
+    showErr("Could not load model_data.json. Make sure it is in the same folder as this HTML file. Run: python ml_model.py");
+  }
+}
+loadModel();
+
+// ── Default playlist ─────────────────────────────────────────────────────────
+const defaults = [
+  "Blinding Lights – The Weeknd",
+  "As It Was – Harry Styles",
+  "Heat Waves – Glass Animals",
+  "Stay – The Kid LAROI",
+  "Anti-Hero – Taylor Swift",
+  "Levitating – Dua Lipa",
+];
+defaults.forEach(addRow);
+
+function addRow(val="") {
+  const list = document.getElementById("songList");
+  const idx  = list.children.length + 1;
+  const row  = document.createElement("div");
+  row.className = "song-row";
+  row.innerHTML = `
+    <span class="song-idx">${String(idx).padStart(2,"0")}</span>
+    <input class="song-input" type="text" placeholder="Song title – Artist" value="${typeof val==='string'?val:''}" spellcheck="false"/>
+    <button class="rm" title="Remove" onclick="this.parentElement.remove();reindex()">×</button>`;
+  list.appendChild(row);
+}
+function reindex() {
+  document.querySelectorAll(".song-idx").forEach((e,i)=>e.textContent=String(i+1).padStart(2,"0"));
+}
+
+// ── JS re-implementation of KNN inference ───────────────────────────────────
+
+function scaleVector(raw) {
+  // StandardScaler: (x - mean) / scale
+  return raw.map((v, i) => (v - MODEL.scaler_mean[i]) / MODEL.scaler_scale[i]);
+}
+
+function cosine(a, b) {
+  let dot=0, na=0, nb=0;
+  for(let i=0;i<a.length;i++){ dot+=a[i]*b[i]; na+=a[i]*a[i]; nb+=b[i]*b[i]; }
+  if(na===0||nb===0) return 0;
+  return dot / (Math.sqrt(na) * Math.sqrt(nb));
+}
+
+function getPlaylistFeatures(matchedIndices) {
+  // Mean of scaled feature vectors of playlist songs
+  const n = matchedIndices.length;
+  const dim = MODEL.feature_matrix[0].length;
+  const centroid = new Array(dim).fill(0);
+  matchedIndices.forEach(i => {
+    MODEL.feature_matrix[i].forEach((v,d) => centroid[d] += v/n);
+  });
+  return centroid;
+}
+
+function matchSongs(inputLines) {
+  const matched = [];
+  const db = MODEL.songs;
+  inputLines.forEach(line => {
+    const q = line.toLowerCase().replace(/[–—-]/g," ").trim();
+    // Try exact title match first, then partial
+    let idx = db.findIndex(s => s.title.toLowerCase() === q || `${s.title} ${s.artist}`.toLowerCase().includes(q));
+    if (idx === -1) {
+      // fuzzy: check if any word from query matches title
+      const words = q.split(/\s+/).filter(w=>w.length>3);
+      idx = db.findIndex(s => words.some(w => s.title.toLowerCase().includes(w)));
+    }
+    if (idx !== -1 && !matched.includes(idx)) matched.push(idx);
+  });
+  return matched;
+}
+
+function recommend(centroid, playlistIndices, numRecs, minSim, sortBy) {
+  const results = [];
+  MODEL.songs.forEach((song, i) => {
+    if (playlistIndices.includes(i)) return;
+    const sim = cosine(centroid, MODEL.feature_matrix[i]);
+    if (sim >= minSim) results.push({ ...song, similarity: sim });
+  });
+  results.sort((a,b) => {
+    if (sortBy === "sim")    return b.similarity  - a.similarity;
+    if (sortBy === "energy") return b.energy      - a.energy;
+    if (sortBy === "valence")return b.valence     - a.valence;
+    if (sortBy === "dance")  return b.danceability- a.danceability;
+    return b.similarity - a.similarity;
+  });
+  return results.slice(0, numRecs);
+}
+
+// ── Playlist analysis helpers ─────────────────────────────────────────────────
+function playlistStats(indices) {
+  const songs = indices.map(i => MODEL.songs[i]);
+  const avg = k => songs.reduce((s,r)=>s+(r[k]||0),0)/songs.length;
+  return {
+    energy:      avg("energy"),
+    valence:     avg("valence"),
+    danceability:avg("danceability"),
+    acousticness:avg("acousticness"),
+    speechiness: avg("speechiness"),
+    instrumentalness: avg("instrumentalness"),
+    tempo:       avg("tempo"),
+    songs,
+  };
+}
+
+function moodLabel(st) {
+  if (st.energy > .75 && st.valence > .7)  return "Euphoric / High-Energy";
+  if (st.energy > .7  && st.valence < .45) return "Dark / Intense";
+  if (st.energy > .6  && st.danceability > .7) return "Party / Dance";
+  if (st.energy < .45 && st.valence < .4)  return "Melancholic / Introspective";
+  if (st.valence > .7 && st.energy < .6)   return "Chill / Happy";
+  if (st.acousticness > .5)                return "Acoustic / Mellow";
+  return "Balanced / Mixed";
+}
+function genreFreq(songs) {
+  const map = {};
+  songs.forEach(s => { map[s.genre]=(map[s.genre]||0)+1; });
+  return Object.entries(map).sort((a,b)=>b[1]-a[1]);
+}
+
+// ── Main run ──────────────────────────────────────────────────────────────────
+function run() {
+  if (!MODEL) { showErr("Model not loaded yet. Wait a moment and try again."); return; }
+  const lines = [...document.querySelectorAll(".song-input")].map(i=>i.value.trim()).filter(Boolean);
+  if (lines.length < 2) { showErr("Enter at least 2 songs to build a playlist."); return; }
+
+  const numRecs = +document.getElementById("numRecs").value;
+  const minSim  = +document.getElementById("minSim").value;
+  const sortBy  =  document.getElementById("sortBy").value;
+
+  document.getElementById("runBtn").disabled = true;
+  document.getElementById("output").innerHTML = `<div class="loading" style="margin-top:2rem">
+    <div class="bars">${Array(8).fill('<div class="bar"></div>').join('')}</div>
+    <div class="loading-txt">Computing cosine similarity over feature space…</div>
+  </div>`;
+
+  setTimeout(() => {
+    const matchedIdx = matchSongs(lines);
+    if (matchedIdx.length === 0) {
+      showErr("No songs from your playlist were found in the dataset (108 songs). Try typing well-known titles, e.g. 'Blinding Lights', 'Shape of You'.");
+      document.getElementById("runBtn").disabled = false;
+      return;
+    }
+    const centroid = getPlaylistFeatures(matchedIdx);
+    const recs     = recommend(centroid, matchedIdx, numRecs, minSim, sortBy);
+    const stats    = playlistStats(matchedIdx);
+    renderResults(matchedIdx, centroid, recs, stats);
+    document.getElementById("runBtn").disabled = false;
+  }, 400);
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+const FEAT_COLORS = {
+  energy:"#1DB954", valence:"#e05b8e", danceability:"#4fa3e0",
+  acousticness:"#f0c060", speechiness:"#e87d3e", instrumentalness:"#9b8fe0"
+};
+
+function tagClass(r) {
+  if (r.similarity >= .75) return "tg";
+  if (r.similarity >= .62) return "tc";
+  if (r.similarity >= .50) return "tb";
+  return "tf";
+}
+function tagLabel(r) {
+  if (r.energy > .8 && r.danceability > .7) return "high-energy dance";
+  if (r.valence > .8)  return "feel-good";
+  if (r.valence < .3)  return "dark";
+  if (r.acousticness > .6) return "acoustic";
+  if (r.danceability > .78) return "danceable";
+  if (r.energy > .78)  return "energetic";
+  return "well-matched";
+}
+
+function renderResults(matchedIdx, centroid, recs, stats) {
+  const genres = genreFreq(stats.songs);
+  const mood   = moodLabel(stats);
+  const found  = matchedIdx.length;
+  const total  = document.querySelectorAll(".song-input").length;
+
+  let html = `<div class="results">`;
+
+  /* ── Model info ── */
+  html += `<div class="slabel" style="margin-top:0">ML Model</div>
+  <div class="model-card">
+    <div><div class="minfo-key">Algorithm</div><div class="minfo-val"><strong>K-Nearest Neighbours</strong><br>Content-Based Filtering<br>Cosine Distance Metric</div></div>
+    <div><div class="minfo-key">Feature Engineering</div><div class="minfo-val">StandardScaler<br>${MODEL.meta.features.join(' · ')}</div></div>
+    <div><div class="minfo-key">Training Set</div><div class="minfo-val"><strong>${MODEL.meta.total_songs} songs</strong> · ${MODEL.meta.embedding_dims} dims<br>PCA variance: ${(MODEL.meta.pca_variance[0]*100).toFixed(1)}% + ${(MODEL.meta.pca_variance[1]*100).toFixed(1)}%<br>Matched ${found}/${total} input songs</div></div>
+  </div>`;
+
+  /* ── Playlist overview ── */
+  html += `<div class="slabel">Playlist Analysis</div>
+  <div class="overview">
+    <div class="overview-summary">"${found} matched songs — dominant genre cluster: <strong style="color:var(--text)">${genres[0][0]}</strong>${genres[1]?` + ${genres[1][0]}`:''}. Overall mood: <strong style="color:var(--text)">${mood}</strong>. Mean energy <strong style="color:var(--green)">${(stats.energy*100).toFixed(0)}</strong>, valence <strong style="color:var(--pink)">${(stats.valence*100).toFixed(0)}</strong>, danceability <strong style="color:var(--blue)">${(stats.danceability*100).toFixed(0)}</strong>."</div>
+    <div class="metrics-grid">
+      <div class="metric"><div class="metric-key">Mood</div><div class="metric-val" style="font-size:13px">${mood}</div></div>
+      <div class="metric"><div class="metric-key">Energy</div><div class="metric-val" style="color:var(--green)">${(stats.energy*100).toFixed(0)}<span style="font-size:10px;color:var(--muted)">/100</span></div></div>
+      <div class="metric"><div class="metric-key">Valence</div><div class="metric-val" style="color:var(--pink)">${(stats.valence*100).toFixed(0)}<span style="font-size:10px;color:var(--muted)">/100</span></div></div>
+      <div class="metric"><div class="metric-key">Avg Tempo</div><div class="metric-val">${Math.round(stats.tempo)}<span style="font-size:10px;color:var(--muted)">bpm</span></div></div>
+    </div>
+  </div>`;
+
+  /* ── Feature bars ── */
+  html += `<div class="slabel">Audio Feature Profile (playlist centroid)</div>
+  <div class="feat-card">`;
+  const featDisplay = [
+    ["energy",       stats.energy,          "Energy level"],
+    ["valence",      stats.valence,         "Positivity / happiness"],
+    ["danceability", stats.danceability,    "Danceability"],
+    ["acousticness", stats.acousticness,    "Acousticness"],
+    ["speechiness",  stats.speechiness,     "Speechiness / rap"],
+    ["instrumentalness", stats.instrumentalness, "Instrumentalness"],
+  ];
+  featDisplay.forEach(([key, val, lbl]) => {
+    const pct = Math.round(val*100);
+    const color = FEAT_COLORS[key]||"#888";
+    html += `<div class="feat-row">
+      <span class="feat-name" title="${lbl}">${key}</span>
+      <div class="feat-track"><div class="feat-fill" style="width:${pct}%;background:${color}"></div></div>
+      <span class="feat-val">${pct}</span>
+    </div>`;
+  });
+  html += `</div>`;
+
+  /* ── PCA scatter ── */
+  html += `<div class="slabel">Feature Space — PCA (2D projection)</div>
+  <div class="scatter-card">
+    <p>Each point = one song. Your playlist is highlighted in green, recommendations in gold. Axes = first 2 principal components of the 8-dim audio feature space.</p>
+    <canvas id="scatter" height="300"></canvas>
+  </div>`;
+
+  /* ── Recommendations ── */
+  if (recs.length === 0) {
+    html += `<div class="err">No songs met the minimum similarity threshold. Try lowering it in the Parameters section.</div>`;
+  } else {
+    html += `<div class="slabel">Top ${recs.length} Recommended Songs</div><div class="rec-list">`;
+    recs.forEach((r, i) => {
+      const sim    = Math.round(r.similarity * 100);
+      const simCol = sim >= 75 ? "var(--green)" : sim >= 60 ? "var(--gold)" : "var(--muted)";
+      const audioTags = [];
+      if (r.energy      > .8)  audioTags.push({cls:"tg", t:"high energy"});
+      if (r.danceability> .78) audioTags.push({cls:"tc", t:"danceable"});
+      if (r.valence     > .8)  audioTags.push({cls:"td", t:"feel-good"});
+      if (r.acousticness> .55) audioTags.push({cls:"tb", t:"acoustic"});
+      if (r.speechiness > .15) audioTags.push({cls:"te", t:"lyric-heavy"});
+
+      html += `<div class="rec">
+        <div class="rec-num">${String(i+1).padStart(2,"0")}</div>
+        <div>
+          <div class="rec-title">${r.title}</div>
+          <div class="rec-artist">${r.artist} &nbsp;·&nbsp; ${r.year} &nbsp;·&nbsp; ${r.genre}</div>
+          <div class="rec-tags">
+            <span class="tag ${tagClass(r)}">${tagLabel(r)}</span>
+            ${audioTags.map(t=>`<span class="tag ${t.cls}">${t.t}</span>`).join('')}
+            <span class="tag tf">tempo ${r.tempo} bpm</span>
+          </div>
+        </div>
+        <div class="rec-score-box">
+          <div class="rec-score" style="color:${simCol}">${sim}<span style="font-size:11px;color:var(--muted2)">%</span></div>
+          <div class="rec-score-lbl">cosine sim</div>
+        </div>
+        <div class="rec-reason">
+          Energy <strong style="color:var(--text)">${Math.round(r.energy*100)}</strong> · 
+          Valence <strong style="color:var(--text)">${Math.round(r.valence*100)}</strong> · 
+          Dance <strong style="color:var(--text)">${Math.round(r.danceability*100)}</strong> · 
+          Acoustic <strong style="color:var(--text)">${Math.round(r.acousticness*100)}</strong> — 
+          cosine similarity to playlist centroid: <strong style="color:${simCol}">${r.similarity.toFixed(4)}</strong>
+        </div>
+      </div>`;
+    });
+    html += `</div>`;
+  }
+  html += `</div>`;
+
+  document.getElementById("output").innerHTML = html;
+
+  // Draw PCA scatter after DOM update
+  drawScatter(matchedIdx, recs.map(r=>r.id));
+}
+
+function drawScatter(playlistIdx, recIds) {
+  const canvas = document.getElementById("scatter");
+  if (!canvas) return;
+  const W = canvas.offsetWidth; const H = 300;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+
+  const xs = MODEL.songs.map(s=>s.pca_x);
+  const ys = MODEL.songs.map(s=>s.pca_y);
+  const minX=Math.min(...xs), maxX=Math.max(...xs);
+  const minY=Math.min(...ys), maxY=Math.max(...ys);
+  const pad=30;
+  const px = x => pad + (x-minX)/(maxX-minX)*(W-2*pad);
+  const py = y => H-pad - (y-minY)/(maxY-minY)*(H-2*pad);
+
+  // Background
+  ctx.fillStyle="#16161e";
+  ctx.roundRect(0,0,W,H,8);
+  ctx.fill();
+
+  // Grid lines
+  ctx.strokeStyle="rgba(255,255,255,0.04)";
+  ctx.lineWidth=1;
+  for(let i=1;i<5;i++){
+    const gx=pad+(W-2*pad)*i/5; ctx.beginPath();ctx.moveTo(gx,pad);ctx.lineTo(gx,H-pad);ctx.stroke();
+    const gy=pad+(H-2*pad)*i/5; ctx.beginPath();ctx.moveTo(pad,gy);ctx.lineTo(W-pad,gy);ctx.stroke();
+  }
+
+  // All songs (gray)
+  MODEL.songs.forEach((s,i) => {
+    if(playlistIdx.includes(i)||recIds.includes(s.id)) return;
+    ctx.beginPath();
+    ctx.arc(px(s.pca_x), py(s.pca_y), 3, 0, Math.PI*2);
+    ctx.fillStyle="rgba(120,120,140,0.3)";
+    ctx.fill();
+  });
+
+  // Recommendations (gold)
+  recIds.forEach(id => {
+    const s = MODEL.songs[id];
+    if(!s) return;
+    ctx.beginPath();
+    ctx.arc(px(s.pca_x), py(s.pca_y), 5, 0, Math.PI*2);
+    ctx.fillStyle="rgba(240,192,96,0.75)";
+    ctx.fill();
+  });
+
+  // Playlist songs (green + label)
+  playlistIdx.forEach(i => {
+    const s = MODEL.songs[i];
+    ctx.beginPath();
+    ctx.arc(px(s.pca_x), py(s.pca_y), 6, 0, Math.PI*2);
+    ctx.fillStyle="#1DB954";
+    ctx.fill();
+    ctx.font="10px 'DM Mono', monospace";
+    ctx.fillStyle="rgba(255,255,255,0.7)";
+    ctx.fillText(s.title.substring(0,14), px(s.pca_x)+8, py(s.pca_y)+4);
+  });
+
+  // Legend
+  const items=[["#1DB954","Your playlist"],["rgba(240,192,96,.8)","Recommendations"],["rgba(120,120,140,.4)","Dataset"]];
+  items.forEach(([c,l],i)=>{
+    ctx.beginPath(); ctx.arc(12, H-12-i*16, 4, 0, Math.PI*2); ctx.fillStyle=c; ctx.fill();
+    ctx.font="10px 'DM Mono',monospace"; ctx.fillStyle="rgba(255,255,255,.5)"; ctx.fillText(l,20,H-9-i*16);
+  });
+}
+
+function showErr(msg) {
+  document.getElementById("output").innerHTML = `<div class="err">${msg}</div>`;
+  document.getElementById("runBtn").disabled = false;
+}
+</script>
+</body>
+</html>
